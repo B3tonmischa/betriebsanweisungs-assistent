@@ -1,5 +1,5 @@
 """Pydantic models for API requests and responses."""
-from typing import List, Optional
+from typing import List, Optional, Dict
 from pydantic import BaseModel, Field
 
 
@@ -32,3 +32,4 @@ class ChemicalResult(BaseModel):
 class LookupResponse(BaseModel):
     """Response model for chemical lookup."""
     results: List[ChemicalResult] = Field(..., description="Results for each input chemical")
+    h_p_wortlaut: Dict[str, str] = Field(default_factory=dict, description="German text for H/P codes (deduplicated)")

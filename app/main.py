@@ -9,6 +9,7 @@ from app.models import LookupRequest, LookupResponse, ChemicalResult
 from app.services.resolver import get_resolver
 from app.services.pubchem import get_client
 from app.services.cache import get_cache
+from app.services.enrichment import get_enrichment
 from app.config import MAK_FILE, WGK_FILE, ZVG_FILE, GESTIS_URL_TEMPLATE
 
 
@@ -86,6 +87,7 @@ async def lookup_chemicals(request: LookupRequest) -> LookupResponse:
     """
     resolver = get_resolver()
     pubchem_client = get_client()
+    enrichment = get_enrichment()
 
     results: List[ChemicalResult] = []
 
@@ -93,7 +95,11 @@ async def lookup_chemicals(request: LookupRequest) -> LookupResponse:
         result = await process_substance(stoff, resolver, pubchem_client)
         results.append(result)
 
-    return LookupResponse(results=results)
+    # Collect all H/P codes and get German text
+    all_codes = enrichment.collect_all_codes(results)
+    h_p_wortlaut = enrichment.get_wortlaut(sorted(list(all_codes)))
+
+    return LookupResponse(results=results, h_p_wortlaut=h_p_wortlaut)
 
 
 async def process_substance(

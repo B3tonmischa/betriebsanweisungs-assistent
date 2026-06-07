@@ -112,15 +112,21 @@ class PubChemClient:
 
                 # Parse experimental properties
                 props = self._extract_properties(sections)
+                props_warnings = props.pop("warnings", [])
                 result.update(props)
+                result["warnings"].extend(props_warnings)
 
                 # Parse GHS classification
                 ghs_data = self._extract_ghs(sections)
+                ghs_warnings = ghs_data.pop("warnings", [])
                 result.update(ghs_data)
+                result["warnings"].extend(ghs_warnings)
 
                 # Parse toxicity
                 toxicity = self._extract_toxicity(sections)
+                tox_warnings = toxicity.pop("warnings", [])
                 result.update(toxicity)
+                result["warnings"].extend(tox_warnings)
 
         except Exception as e:
             result["warnings"].append(f"PubChem-Abruf fehlgeschlagen: {str(e)}")
@@ -159,7 +165,7 @@ class PubChemClient:
         return result
 
     def _parse_temperature(self, info_item: Dict) -> Optional[str]:
-        """Parse temperature value from PubChem info item."""
+        """Parse temperature value from PubChem info item and convert to Celsius."""
         try:
             value = info_item.get("Value", {})
             if isinstance(value, dict):
@@ -167,8 +173,23 @@ class PubChemClient:
             else:
                 string_val = str(value)
 
-            # Clean up and return
-            return string_val.strip() if string_val else None
+            if not string_val:
+                return None
+
+            string_val = string_val.strip()
+
+            # Try to extract Fahrenheit temperature and convert to Celsius
+            # Pattern: number followed by °F or F
+            match_f = re.search(r'(-?\d+(?:\.\d+)?)\s*°?F', string_val, re.IGNORECASE)
+            if match_f:
+                fahrenheit = float(match_f.group(1))
+                celsius = (fahrenheit - 32) * 5 / 9
+                # Return both for reference
+                return f"{celsius:.1f} °C ({fahrenheit:.1f} °F)"
+
+            # If already in Celsius or no conversion needed, return as-is
+            return string_val
+
         except Exception:
             return None
 
@@ -178,35 +199,49 @@ class PubChemClient:
 
         for section in sections:
             if section.get("TOCHeading") == "Safety and Hazards":
-                subsections = section.get("Section", [])
-                for subsection in subsections:
-                    if "GHS Classification" in subsection.get("TOCHeading", ""):
-                        info = subsection.get("Information", [])
-                        for item in info:
-                            value = item.get("Value", {})
-                            if isinstance(value, dict):
-                                string_val = value.get("StringWithMarkup", [{}])[0].get("String", "")
-                            else:
-                                string_val = str(value)
+                # Navigate to Hazards Identification subsection
+                for hazards_subsection in section.get("Section", []):
+                    if hazards_subsection.get("TOCHeading") == "Hazards Identification":
+                        # Now look for GHS Classification within Hazards Identification
+                        for ghs_section in hazards_subsection.get("Section", []):
+                            if "GHS" in ghs_section.get("TOCHeading", ""):
+                                info_items = ghs_section.get("Information", [])
 
-                            # Extract GHS pictograms (GHS02, GHS07, etc.)
-                            ghs_matches = re.findall(r'GHS\d{2}', string_val)
-                            result["ghs"].extend(ghs_matches)
+                                for item in info_items:
+                                    name = item.get("Name", "")
+                                    value = item.get("Value", {})
 
-                            # Extract H-codes (including combined like H361d)
-                            h_matches = re.findall(r'H\d{3}[a-z]?', string_val)
-                            result["h_codes"].extend(h_matches)
+                                    if isinstance(value, dict):
+                                        string_list = value.get("StringWithMarkup", [])
+                                        if string_list:
+                                            string_val = string_list[0].get("String", "")
+                                        else:
+                                            string_val = ""
+                                    else:
+                                        string_val = str(value)
 
-                            # Extract P-codes (including combined like P301+P310)
-                            p_matches = re.findall(r'P\d{3}(?:\+P\d{3})*', string_val)
-                            result["p_codes"].extend(p_matches)
+                                    # Extract H-codes from "GHS Hazard Statements"
+                                    if "Hazard" in name and string_val:
+                                        h_matches = re.findall(r'H\d{3}[a-z]?[i]?', string_val)
+                                        result["h_codes"].extend(h_matches)
 
-        # Deduplicate
-        result["ghs"] = list(set(result["ghs"]))
-        result["h_codes"] = list(set(result["h_codes"]))
-        result["p_codes"] = list(set(result["p_codes"]))
+                                    # Extract P-codes from "Precautionary Statement Codes"
+                                    if "Precautionary" in name and string_val:
+                                        # Split by comma and "and" to get individual codes
+                                        p_matches = re.findall(r'P\d{3}(?:\+P\d{3})*', string_val)
+                                        result["p_codes"].extend(p_matches)
 
-        if result["ghs"] or result["h_codes"]:
+                                    # Extract GHS pictograms
+                                    if "Pictogram" in name and string_val:
+                                        ghs_matches = re.findall(r'GHS\d{2}', string_val)
+                                        result["ghs"].extend(ghs_matches)
+
+        # Deduplicate and sort
+        result["ghs"] = sorted(list(set(result["ghs"])))
+        result["h_codes"] = sorted(list(set(result["h_codes"])))
+        result["p_codes"] = sorted(list(set(result["p_codes"])))
+
+        if result["h_codes"]:
             result["warnings"].append("GHS-Einstufung aus PubChem – bitte mit GESTIS prüfen")
 
         return result
@@ -215,27 +250,68 @@ class PubChemClient:
         """Extract LD50 toxicity values."""
         result = {"ld50": None, "warnings": []}
 
+        def search_for_ld50(items):
+            """Recursively search for LD50 in information items."""
+            for item in items:
+                value = item.get("Value", {})
+                if isinstance(value, dict):
+                    string_list = value.get("StringWithMarkup", [])
+                    if string_list:
+                        string_val = string_list[0].get("String", "")
+                    else:
+                        string_val = ""
+                else:
+                    string_val = str(value)
+
+                # Look for oral rat LD50
+                if "LD50" in string_val or "LD 50" in string_val:
+                    if ("oral" in string_val.lower() and "rat" in string_val.lower()) or \
+                       ("rat" in string_val.lower() and "oral" in string_val.lower()):
+                        # Extract just the LD50 value portion
+                        # Try to find pattern like "LD50 = 5000 mg/kg" or "5000 mg/kg (oral, rat)"
+                        match = re.search(r'(\d+[\s,\.]*\d*\s*(?:mg|g)/kg)', string_val, re.IGNORECASE)
+                        if match:
+                            return match.group(1) + " (oral, rat)"
+                        # If no clean match, return truncated text
+                        if len(string_val) > 200:
+                            return string_val[:200] + "..."
+                        return string_val.strip()
+            return None
+
         for section in sections:
             if section.get("TOCHeading") == "Toxicity":
-                subsections = section.get("Section", [])
-                for subsection in subsections:
-                    info = subsection.get("Information", [])
-                    for item in info:
-                        value = item.get("Value", {})
-                        if isinstance(value, dict):
-                            string_val = value.get("StringWithMarkup", [{}])[0].get("String", "")
-                        else:
-                            string_val = str(value)
+                # Try direct information items first
+                info = section.get("Information", [])
+                ld50_value = search_for_ld50(info)
+                if ld50_value:
+                    result["ld50"] = ld50_value
+                    break
 
-                        # Look for oral rat LD50
-                        if "LD50" in string_val and "oral" in string_val.lower() and "rat" in string_val.lower():
-                            result["ld50"] = string_val.strip()
+                # Search in subsections
+                for subsection in section.get("Section", []):
+                    # Look in Toxicological Information
+                    if "Toxicological" in subsection.get("TOCHeading", ""):
+                        info = subsection.get("Information", [])
+                        ld50_value = search_for_ld50(info)
+                        if ld50_value:
+                            result["ld50"] = ld50_value
+                            break
+
+                    # Also check in sub-subsections
+                    for subsubsection in subsection.get("Section", []):
+                        info = subsubsection.get("Information", [])
+                        ld50_value = search_for_ld50(info)
+                        if ld50_value:
+                            result["ld50"] = ld50_value
                             break
 
                     if result["ld50"]:
                         break
 
-        if result["ld50"] and not re.search(r'\d+\s*mg/kg', result["ld50"]):
+                if result["ld50"]:
+                    break
+
+        if result["ld50"] and not re.search(r'\d+\s*(?:mg|g)/kg', result["ld50"]):
             result["warnings"].append("LD50 aus Freitext geparst – bitte prüfen")
 
         return result
