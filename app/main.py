@@ -182,9 +182,13 @@ async def process_substance(
 
 
 # Mount static assets (CSS/JS). Registered after API routes so /api/* is unaffected.
-app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+app.mount("/static", StaticFiles(directory=STATIC_DIR, html=True), name="static")
 
 
 if __name__ == "__main__":
+    import os
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+
+    # Bind to the port provided by the host (Render sets $PORT); default for local dev.
+    port = int(os.environ.get("PORT", "8000"))
+    uvicorn.run(app, host="0.0.0.0", port=port)

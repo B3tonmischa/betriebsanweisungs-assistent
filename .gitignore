@@ -29,3 +29,9 @@ Thumbs.db
 
 # Logs
 *.log
+server.log
+
+# Claude Code local settings (machine-specific, never deploy)
+.claude/settings.local.json
+
+# NOTE: app/data/*.json and *.csv are bundled lookup tables — they MUST stay tracked.

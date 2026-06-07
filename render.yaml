@@ -1,0 +1,9 @@
+# Render deployment config — single free-tier Python web service.
+# Docs: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: betriebsanweisung-app
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
