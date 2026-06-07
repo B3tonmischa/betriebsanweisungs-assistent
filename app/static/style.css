@@ -131,6 +131,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 }
 .section-head h2 { margin: 0; font-size: 1.2rem; }
 .table-hint { margin: 0 0 .7rem; font-size: .85rem; color: var(--muted); }
+.wortlaut-count { margin: 0 0 .7rem; font-size: .85rem; color: var(--muted); font-weight: 600; }
 .table-hint code, .site-footer code { font-size: .85em; }
 
 .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }

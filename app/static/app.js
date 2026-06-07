@@ -31,6 +31,7 @@ const resultsSection = $("results-section");
 const resultsBody = $("results-body");
 const wortlautSection = $("wortlaut-section");
 const wortlautList = $("wortlaut-list");
+const wortlautCount = $("wortlaut-count");
 
 // Holds the last response so copy-actions can rebuild text.
 let lastResults = [];
@@ -160,7 +161,7 @@ function renderRow(r) {
 
   // Wire up the copy button for this row.
   tr.querySelector(".copy-btn").addEventListener("click", (e) => {
-    copyText(rowToTSV(r), e.target);
+    copyRich(buildTableHTML(buildRowHTML(r)), rowToTSV(r), e.target);
   });
 
   return tr;
@@ -202,6 +203,13 @@ function renderWortlaut(wortlaut) {
     return ka[0] - kb[0] || ka[1] - kb[1] || ka[2].localeCompare(kb[2]);
   });
 
+  const n = codes.length;
+  const rows = Math.ceil(n / 2);
+  const satzWort = n === 1 ? "H-/P-Satz" : "H-/P-Sätze";
+  const zeileWort = rows === 1 ? "Zeile" : "Zeilen";
+  wortlautCount.textContent =
+    `${n} ${satzWort} – im Word-Dokument ${rows} ${zeileWort} (2 Spalten) im Wortlaut-Bereich anlegen.`;
+
   wortlautList.innerHTML = "";
   codes.forEach((code) => {
     const text = wortlaut[code];
@@ -218,6 +226,64 @@ function renderWortlaut(wortlaut) {
 }
 
 // --- Copy (clipboard) ------------------------------------------------------
+
+// Build a <td> from an array of plain-text lines (escaped, joined with <br>).
+function cellHTML(lines) {
+  const html = (lines || [])
+    .filter((l) => l != null && String(l).trim() !== "")
+    .map((l) => esc(l))
+    .join("<br>");
+  return `<td>${html}</td>`;
+}
+
+// One <tr> with 8 <td> in the column order of the Word template, so that
+// pasting (as text/html) spreads the values across the associated table cells.
+function buildRowHTML(r) {
+  const split = (s) => (s ? String(s).split("\n") : []);
+  const name = value(r.name_de) || value(r.eingabe) || "";
+  const stoffLines = [name];
+  if (value(r.cas)) stoffLines.push("CAS " + r.cas);
+
+  const mlwLines = makLd50WgkParts(r).map(
+    (p) => `${p.label}: ${p.val || (p.flagIfMissing ? NOT_FOUND : "n. v.")}`
+  );
+
+  return (
+    "<tr>" +
+    cellHTML(stoffLines) +              // 1 eingesetzte Stoffe und Produkt(e)
+    cellHTML([value(r.mg)]) +           // 2 MG
+    cellHTML(split(tempCombined(r))) +  // 3 Sdp. / Smp.
+    cellHTML([value(r.fp)]) +           // 4 Fp
+    cellHTML([ghsDisplay(r)]) +         // 5 Gefahrensymbol / Bezeichnung
+    cellHTML([hpCodesDisplay(r)]) +     // 6 Nummern der H/P-Sätze
+    cellHTML(mlwLines) +                // 7 MAK, LD50, WGK (combined cell)
+    "<td></td>" +                       // 8 Stoffmenge (student fills)
+    "</tr>"
+  );
+}
+
+// Wrap one or more <tr> in a bordered table (border survives the paste so the
+// Word cell gridlines stay recognisable).
+function buildTableHTML(trs) {
+  return `<table border="1" cellspacing="0"><tbody>${trs}</tbody></table>`;
+}
+
+// Combined code+text per cell, laid out across the template's 2 columns
+// (left → right → next row). Each Word row holds two H/P sentences.
+function wortlautEntries() {
+  return Array.from(wortlautList.querySelectorAll("dt")).map(
+    (dt) => `${dt.textContent} ${dt.nextElementSibling.textContent}`
+  );
+}
+
+function buildWortlautHTML() {
+  const entries = wortlautEntries();
+  let rows = "";
+  for (let i = 0; i < entries.length; i += 2) {
+    rows += "<tr>" + cellHTML([entries[i]]) + cellHTML([entries[i + 1]]) + "</tr>";
+  }
+  return buildTableHTML(rows);
+}
 
 // One tab-separated row in the column order of the Word template (8 cells;
 // the last "Stoffmenge" cell is left empty for the student). Newlines within a
@@ -252,35 +318,60 @@ function tableToTSV() {
 }
 
 function wortlautToText() {
-  return Array.from(wortlautList.querySelectorAll("dt"))
-    .map((dt) => `${dt.textContent}: ${dt.nextElementSibling.textContent}`)
-    .join("\n");
+  const entries = wortlautEntries();
+  const lines = [];
+  for (let i = 0; i < entries.length; i += 2) {
+    lines.push(entries[i + 1] != null ? `${entries[i]}\t${entries[i + 1]}` : entries[i]);
+  }
+  return lines.join("\n");
 }
 
-async function copyText(text, btn) {
-  if (!text) return;
+function flashCopied(btn) {
+  if (!btn) return;
+  const original = btn.textContent;
+  btn.textContent = "✓ kopiert";
+  btn.classList.add("copied");
+  setTimeout(() => {
+    btn.textContent = original;
+    btn.classList.remove("copied");
+  }, 1500);
+}
+
+// Copy rich content: an HTML table (so Word spreads values across cells) plus a
+// plain-text TSV alternative. Falls back to selecting an off-screen node and
+// execCommand("copy") on older / non-secure contexts (still carries the HTML).
+async function copyRich(html, plainText, btn) {
+  if (!html && !plainText) return;
   try {
-    await navigator.clipboard.writeText(text);
+    if (navigator.clipboard && window.ClipboardItem) {
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          "text/html": new Blob([html], { type: "text/html" }),
+          "text/plain": new Blob([plainText], { type: "text/plain" }),
+        }),
+      ]);
+    } else {
+      throw new Error("ClipboardItem unsupported");
+    }
   } catch (e) {
-    // Fallback for non-secure contexts / older browsers.
-    const ta = document.createElement("textarea");
-    ta.value = text;
-    ta.style.position = "fixed";
-    ta.style.opacity = "0";
-    document.body.appendChild(ta);
-    ta.select();
+    // Fallback: select an off-screen element and copy the current selection.
+    const holder = document.createElement("div");
+    holder.innerHTML = html;
+    holder.setAttribute("contenteditable", "true");
+    holder.style.position = "fixed";
+    holder.style.left = "-9999px";
+    holder.style.top = "0";
+    document.body.appendChild(holder);
+    const sel = window.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(holder);
+    sel.removeAllRanges();
+    sel.addRange(range);
     try { document.execCommand("copy"); } catch (_) { /* ignore */ }
-    document.body.removeChild(ta);
+    sel.removeAllRanges();
+    document.body.removeChild(holder);
   }
-  if (btn) {
-    const original = btn.textContent;
-    btn.textContent = "✓ kopiert";
-    btn.classList.add("copied");
-    setTimeout(() => {
-      btn.textContent = original;
-      btn.classList.remove("copied");
-    }, 1500);
-  }
+  flashCopied(btn);
 }
 
 // --- Lookup ----------------------------------------------------------------
@@ -340,8 +431,13 @@ $("clear-btn").addEventListener("click", () => {
   input.focus();
 });
 
-$("copy-table-btn").addEventListener("click", (e) => copyText(tableToTSV(), e.target));
-$("copy-wortlaut-btn").addEventListener("click", (e) => copyText(wortlautToText(), e.target));
+$("copy-table-btn").addEventListener("click", (e) => {
+  const trs = lastResults.filter((r) => r.treffer).map(buildRowHTML).join("");
+  copyRich(buildTableHTML(trs), tableToTSV(), e.target);
+});
+$("copy-wortlaut-btn").addEventListener("click", (e) =>
+  copyRich(buildWortlautHTML(), wortlautToText(), e.target)
+);
 
 // Ctrl/Cmd+Enter submits from the textarea.
 input.addEventListener("keydown", (e) => {
