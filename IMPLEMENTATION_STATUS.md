@@ -140,14 +140,33 @@ curl -X POST http://localhost:8000/api/lookup \
 - ✅ WGK values (for substances in static data)
 - ✅ GESTIS links (for substances with ZVG numbers)
 
-## Next Steps (Phases 4-6)
+## Phase 4: Frontend ✅
 
-### Phase 4: Frontend
-- HTML/CSS/JS user interface
-- Input field for chemical list
-- Results table matching Musterbetriebsanweisung.docx format
-- Copy-paste functionality
-- H/P-Wortlaut block display
+Static single-page UI served by FastAPI (no build step).
+
+- ✅ Backend wiring: `GET /` serves `app/static/index.html`; `/static/*` mounted for
+  CSS/JS via `StaticFiles`. API routes registered first, so `/api/*` is unaffected.
+  `STATIC_DIR` added to `app/config.py`.
+- ✅ `app/static/index.html` — German UI: header, **prominent disclaimer banner**,
+  input textarea (name or CAS, one per line), results section, H/P-Wortlaut block, footer.
+- ✅ `app/static/style.css` — responsive, print-friendly styling, no external dependencies.
+- ✅ `app/static/app.js` — vanilla JS (no framework):
+  - Parses input (newline/comma/semicolon split), `POST /api/lookup`, loading + error states.
+  - **Results table mirrors the `Musterbetriebsanweisung.docx` columns** in order:
+    Stoff (name_de · CAS · IUPAC · GESTIS-Link) · MG · Sdp./Smp. · Fp ·
+    Gefahrensymbol/Bezeichnung · H/P-Sätze · MAK/LD50/WGK · Stoffmenge (empty, student fills).
+  - **Risk handling:** null MAK/WGK → "nicht gefunden – bitte prüfen"; `treffer:false`
+    rows styled red; per-row `warnungen` shown as ⚠ badge.
+  - **Copy buttons:** per-row "Zeile kopieren" (tab-separated, 8 fields in template column
+    order — pastes into a Word table row), "Ganze Tabelle kopieren", "Wortlaut kopieren".
+    Clipboard API with `execCommand` fallback for non-secure contexts.
+  - **H/P-Wortlaut block:** codes sorted H → EUH → P then numerically, each `CODE: deutscher Text`.
+  - Conveniences: "12 Testsolventien laden", "Leeren", `Strg`+`Enter` to submit.
+- ✅ Verified end-to-end: `/` + `/static/*` serve, `/api/health` 200, `/api/lookup` renders
+  (Methanol full data, Aceton missing MAK/WGK → "bitte prüfen" flag, unknown stoff → red row,
+  37-code Wortlaut block).
+
+## Next Steps (Phases 5-6)
 
 ### Phase 5: Deployment
 - Deploy to Render

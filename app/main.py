@@ -4,13 +4,15 @@ import json
 from typing import List
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 
 from app.models import LookupRequest, LookupResponse, ChemicalResult
 from app.services.resolver import get_resolver
 from app.services.pubchem import get_client
 from app.services.cache import get_cache
 from app.services.enrichment import get_enrichment
-from app.config import MAK_FILE, WGK_FILE, ZVG_FILE, GESTIS_URL_TEMPLATE
+from app.config import MAK_FILE, WGK_FILE, ZVG_FILE, GESTIS_URL_TEMPLATE, STATIC_DIR
 
 
 # Initialize FastAPI app
@@ -64,6 +66,12 @@ async def startup_event():
     deleted = cache.cleanup_stale()
     if deleted > 0:
         print(f"Cleaned up {deleted} stale cache entries")
+
+
+@app.get("/")
+async def index():
+    """Serve the frontend single-page UI."""
+    return FileResponse(STATIC_DIR / "index.html")
 
 
 @app.get("/api/health")
@@ -171,6 +179,10 @@ async def process_substance(
     )
 
     return result
+
+
+# Mount static assets (CSS/JS). Registered after API routes so /api/* is unaffected.
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
 if __name__ == "__main__":

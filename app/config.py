@@ -4,6 +4,7 @@ from pathlib import Path
 # Paths
 BASE_DIR = Path(__file__).parent.parent
 DATA_DIR = BASE_DIR / "app" / "data"
+STATIC_DIR = BASE_DIR / "app" / "static"
 CACHE_DIR = BASE_DIR / "cache"
 
 # Cache settings

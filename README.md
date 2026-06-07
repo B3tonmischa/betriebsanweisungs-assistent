@@ -19,6 +19,27 @@ uvicorn app.main:app --reload
 
 Der Server läuft dann auf `http://localhost:8000`
 
+## Bedienung (Web-Oberfläche)
+
+Die Benutzeroberfläche wird direkt vom Server ausgeliefert: einfach
+`http://localhost:8000` im Browser öffnen.
+
+1. Chemikalien eingeben – ein Stoff pro Zeile, deutscher Name **oder** CAS-Nummer
+   (Komma und Semikolon trennen ebenfalls). Über **„12 Testsolventien laden“** lässt
+   sich das Test-Set vorbefüllen.
+2. **„Daten abrufen“** klicken (oder `Strg`+`Enter` im Eingabefeld).
+3. Die Ergebnistabelle spiegelt die Spalten der `Musterbetriebsanweisung.docx`:
+   Stoff · MG · Sdp./Smp. · Fp · Gefahrensymbol/Bezeichnung · H/P-Sätze · MAK/LD50/WGK ·
+   (Stoffmenge = selbst ergänzen).
+4. **Kopieren:** „Zeile kopieren“ legt die Werte tab-getrennt in Spaltenreihenfolge ab
+   (direkt in eine Tabellenzeile der Word-Vorlage einfügbar); „Ganze Tabelle kopieren“
+   und „Wortlaut kopieren“ kopieren alle Zeilen bzw. den H/P-Wortlaut-Block.
+5. Fehlende MAK/WGK-Werte werden als **„nicht gefunden – bitte prüfen“** markiert,
+   nicht gefundene Stoffe rot hervorgehoben, Datenqualitäts-Warnungen als ⚠-Hinweis.
+
+> Erinnerung: Ausfüllhilfe, keine rechtsverbindliche Quelle – jede Angabe gegen
+> Sicherheitsdatenblatt / GESTIS prüfen.
+
 ## API Endpoints
 
 ### Health Check
@@ -72,7 +93,8 @@ Die folgenden 12 Solventien sind als Test-Set vorgesehen:
 - ✅ Phase 0: Projekt-Scaffold
 - ✅ Phase 1: Datenpaket (Alias-Tabelle + Placeholder-Dateien)
 - ✅ Phase 2: Backend-Kern (PubChem-Integration, Cache, Rate Limiting)
-- ✅ Phase 3: Datenanreicherung (GHS-Extraktion, LD50, CLP-Datenbank, H/P-Wortlaut) **← 100% Complete**
+- ✅ Phase 3: Datenanreicherung (GHS-Extraktion, LD50, CLP-Datenbank, H/P-Wortlaut)
+- ✅ Phase 4: Frontend-UI (HTML/CSS/JS, deutsche Oberfläche, Ergebnistabelle, Kopier-Buttons, H/P-Wortlaut-Block, Disclaimer) **← Complete**
 
 ### Phase 3 Features (Fully Working)
 - **GHS H-Codes**: Automatische Extraktion aus PubChem (1-3 Codes pro Stoff)
@@ -84,6 +106,5 @@ Die folgenden 12 Solventien sind als Test-Set vorgesehen:
 
 ## Noch offen
 
-- Phase 4: Frontend-UI (HTML/CSS/JS)
 - Phase 5: Deployment (Render)
 - Phase 6: Fehlerbehandlung & Politur

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Betriebsanweisungs-Assistent</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <h1>Betriebsanweisungs-Assistent</h1>
+    <p class="subtitle">
+      Stoffdaten für die „Versuchsbezogene Betriebsanweisung nach&nbsp;§&nbsp;14 GefStoffV“ –
+      kopierfertig für die Word-Vorlage.
+    </p>
+  </header>
+
+  <div class="disclaimer" role="note">
+    <strong>Hinweis:</strong> Dieses Tool ist eine <strong>Ausfüllhilfe, keine
+    rechtsverbindliche Quelle.</strong> Jede Angabe ist gegen das Sicherheitsdatenblatt /
+    GESTIS zu prüfen; die Freigabe erfolgt durch die/den Assistent:in. Mit
+    <span class="flag-inline">„bitte prüfen“</span> oder <span class="warn-inline">⚠</span>
+    markierte Werte sind besonders zu kontrollieren.
+  </div>
+
+  <main>
+    <section class="input-section">
+      <label for="stoffe-input">
+        Chemikalien (ein Stoff pro Zeile – deutscher Name oder CAS-Nummer):
+      </label>
+      <textarea id="stoffe-input" rows="6"
+        placeholder="z. B.&#10;Toluen&#10;67-56-1&#10;Aceton"></textarea>
+      <div class="input-actions">
+        <button id="lookup-btn" type="button" class="primary">Daten abrufen</button>
+        <button id="testset-btn" type="button" class="secondary">12 Testsolventien laden</button>
+        <button id="clear-btn" type="button" class="secondary">Leeren</button>
+      </div>
+    </section>
+
+    <section id="status" class="status" hidden></section>
+
+    <section id="results-section" hidden>
+      <div class="section-head">
+        <h2>Ergebnisse</h2>
+        <button id="copy-table-btn" type="button" class="secondary">
+          Ganze Tabelle kopieren
+        </button>
+      </div>
+      <p class="table-hint">
+        „Zeile kopieren“ legt die Werte tab-getrennt in der Spaltenreihenfolge der Vorlage
+        ab und lässt sich direkt in eine Tabellenzeile der
+        <code>Musterbetriebsanweisung.docx</code> einfügen.
+      </p>
+      <div class="table-wrap">
+        <table id="results-table">
+          <thead>
+            <tr>
+              <th>Eingesetzte Stoffe und Produkt(e)</th>
+              <th>MG</th>
+              <th>Sdp. / Smp.</th>
+              <th>Fp</th>
+              <th>Gefahren­symbol / Bezeichnung</th>
+              <th>Nummern der H/P-Sätze</th>
+              <th>MAK, LD50, WGK</th>
+              <th>Stoffmenge<br><span class="muted">(selbst ergänzen)</span></th>
+              <th aria-label="Aktionen"></th>
+            </tr>
+          </thead>
+          <tbody id="results-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="wortlaut-section" hidden>
+      <div class="section-head">
+        <h2>Wortlaut der wesentlichen H- und P-Sätze</h2>
+        <button id="copy-wortlaut-btn" type="button" class="secondary">
+          Wortlaut kopieren
+        </button>
+      </div>
+      <dl id="wortlaut-list" class="wortlaut-list"></dl>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>
+      Quellen: PubChem (MG, Sdp./Smp./Fp., H/P-Codes, LD50) · CLP Anhang III/IV (Wortlaut) ·
+      TRGS&nbsp;900 (MAK) · UBA Rigoletto (WGK) · GESTIS (Prüf-Link). Ohne Gewähr.
+    </p>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
